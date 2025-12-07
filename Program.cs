@@ -68,76 +68,139 @@ class Program
         }
     }
 
-    static void ProcessStateChanges(uint index, XInput.XINPUT_STATE prev, XInput.XINPUT_STATE cur)
+static void ProcessStateChanges(uint index, XInput.XINPUT_STATE prev, XInput.XINPUT_STATE cur)
+{
+    var prevPad = prev.Gamepad;
+    var curPad = cur.Gamepad;
+
+    // Buttons (press/release)
+    ushort changed = (ushort)(prevPad.wButtons ^ curPad.wButtons);
+    if (changed != 0)
     {
-        var prevPad = prev.Gamepad;
-        var curPad = cur.Gamepad;
-
-        // Buttons (press/release)
-        ushort changed = (ushort)(prevPad.wButtons ^ curPad.wButtons);
-        if (changed != 0)
+        foreach (var kv in buttonMap)
         {
-            foreach (var kv in buttonMap)
+            if ((changed & kv.Key) != 0)
             {
-                if ((changed & kv.Key) != 0)
+                bool now = (curPad.wButtons & kv.Key) != 0;
+                Console.WriteLine(
+                    $"{Timestamp()} Controller {index} Button {(now ? "Pressed " : "Released")} {kv.Value}");
+
+                // Si bouton A pressé -> définir le centre du cercle à la position actuelle du curseur
+                if (kv.Value == "A" && now)
                 {
-                    bool now = (curPad.wButtons & kv.Key) != 0;
-                    Console.WriteLine(
-                        $"{Timestamp()} Controller {index} Button {(now ? "Pressed " : "Released")} {kv.Value}");
-
-                    // Si bouton A pressé -> définir le centre du cercle à la position actuelle du curseur
-                    if (kv.Value == "A" && now)
+                    // Simuler la touche clavier 'A' (si Warcraft III est au premier plan)
+                    if (IsForegroundWindowNamed("Warcraft III"))
                     {
-                        if (GetCursorPos(out POINT p))
-                        {
-                            circleCenterX = p.X;
-                            circleCenterY = p.Y;
-                            Console.WriteLine($"{Timestamp()} Controller {index} A pressed - circle center set to X:{circleCenterX} Y:{circleCenterY}");
-                        }
-                        else
-                        {
-                            Console.WriteLine($"{Timestamp()} Controller {index} A pressed - impossible de lire la position du curseur");
-                        }
+                        SimulateKey(0x41); // 'A'
+                        Console.WriteLine($"{Timestamp()} Controller {index} A pressed - simulated 'A' key");
                     }
+                }
 
-                    // Le stick droit pressé simule un clic droit
-                    if (kv.Value == "Right_Thumb" && now)
+                // Simulations clavier pour X, Y, B
+                if (kv.Value == "X" && now && IsForegroundWindowNamed("Warcraft III"))
+                {
+                    SimulateKey(0x58); // 'X'
+                    Console.WriteLine($"{Timestamp()} Controller {index} X pressed - simulated 'X' key");
+                }
+                if (kv.Value == "Y" && now && IsForegroundWindowNamed("Warcraft III"))
+                {
+                    SimulateKey(0x59); // 'Y'
+                    Console.WriteLine($"{Timestamp()} Controller {index} Y pressed - simulated 'Y' key");
+                }
+                if (kv.Value == "B" && now && IsForegroundWindowNamed("Warcraft III"))
+                {
+                    SimulateKey(0x42); // 'B'
+                    Console.WriteLine($"{Timestamp()} Controller {index} B pressed - simulated 'B' key");
+                }
+
+                // Le stick droit pressé simule un clic droit
+                if (kv.Value == "Right_Thumb" && now)
+                {
+                    // Ne pas cliquer si la fenêtre au premier plan n'est pas nommée "Warcraft III"
+                    if (IsForegroundWindowNamed("Warcraft III"))
                     {
-                        // Ne pas cliquer si la fenêtre au premier plan n'est pas nommée "Warcraft III"
-                        if (IsForegroundWindowNamed("Warcraft III"))
-                        {
-                            PerformRightClick();
-                            Console.WriteLine($"{Timestamp()} Controller {index} RightThumb pressed - performed right click");
-                        }
+                        PerformRightClick();
+                        Console.WriteLine($"{Timestamp()} Controller {index} RightThumb pressed - performed right click");
                     }
+                }
 
-                    // Left button (Left_Shoulder) diminue le rayon du cercle
-                    if (kv.Value == "Left_Shoulder" && now)
+                // Left button (Left_Shoulder) diminue le rayon du cercle
+                if (kv.Value == "Left_Shoulder" && now)
+                {
+                    circleDistance = Math.Max(10, circleDistance - 10);
+                    Console.WriteLine($"{Timestamp()} Controller {index} Left_Shoulder pressed - circleDistance decreased to {circleDistance}");
+                }
+
+                // Right button (Right_Shoulder) augmente le rayon du cercle
+                if (kv.Value == "Right_Shoulder" && now)
+                {
+                    circleDistance = Math.Min(2000, circleDistance + 10);
+                    Console.WriteLine($"{Timestamp()} Controller {index} Right_Shoulder pressed - circleDistance increased to {circleDistance}");
+                }
+
+                // Start -> simuler la touche 'S' du clavier (si appuyé)
+                if (kv.Value == "Start" && now)
+                {
+                    if (IsForegroundWindowNamed("Warcraft III"))
                     {
-                        circleDistance = Math.Max(10, circleDistance - 10);
-                        Console.WriteLine($"{Timestamp()} Controller {index} Left_Shoulder pressed - circleDistance decreased to {circleDistance}");
+                        SimulateKey(0x53); // 'S'
+                        Console.WriteLine($"{Timestamp()} Controller {index} Start pressed - simulated 'S' key");
                     }
+                }
 
-                    // Right button (Right_Shoulder) augmente le rayon du cercle
-                    if (kv.Value == "Right_Shoulder" && now)
+                // Back / Select -> définir le centre du cercle à la position actuelle du curseur
+                if ((kv.Value == "Back" || kv.Value == "Select") && now)
+                {
+                    if (GetCursorPos(out POINT p))
                     {
-                        circleDistance = Math.Min(2000, circleDistance + 10);
-                        Console.WriteLine($"{Timestamp()} Controller {index} Right_Shoulder pressed - circleDistance increased to {circleDistance}");
+                        circleCenterX = p.X;
+                        circleCenterY = p.Y;
+                        Console.WriteLine($"{Timestamp()} Controller {index} A pressed - circle center set to X:{circleCenterX} Y:{circleCenterY}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"{Timestamp()} Controller {index} A pressed - impossible de lire la position du curseur");
+                    }
+                }
+
+                // DPad -> simuler touches fléchées (conservé)
+                if (now)
+                {
+                    if (kv.Value == "DPad_Up" && IsForegroundWindowNamed("Warcraft III"))
+                    {
+                        SimulateKey(0x26); // VK_UP
+                        Console.WriteLine($"{Timestamp()} Controller {index} DPad_Up pressed - simulated Up arrow");
+                    }
+                    else if (kv.Value == "DPad_Down" && IsForegroundWindowNamed("Warcraft III"))
+                    {
+                        SimulateKey(0x28); // VK_DOWN
+                        Console.WriteLine($"{Timestamp()} Controller {index} DPad_Down pressed - simulated Down arrow");
+                    }
+                    else if (kv.Value == "DPad_Left" && IsForegroundWindowNamed("Warcraft III"))
+                    {
+                        SimulateKey(0x25); // VK_LEFT
+                        Console.WriteLine($"{Timestamp()} Controller {index} DPad_Left pressed - simulated Left arrow");
+                    }
+                    else if (kv.Value == "DPad_Right" && IsForegroundWindowNamed("Warcraft III"))
+                    {
+                        SimulateKey(0x27); // VK_RIGHT
+                        Console.WriteLine($"{Timestamp()} Controller {index} DPad_Right pressed - simulated Right arrow");
                     }
                 }
             }
         }
+    }
 
-        // Triggers
-        CheckTrigger(index, "LeftTrigger", prevPad.bLeftTrigger, curPad.bLeftTrigger);
-        CheckTrigger(index, "RightTrigger", prevPad.bRightTrigger, curPad.bRightTrigger);
+    // Triggers
+    CheckTrigger(index, "LeftTrigger", prevPad.bLeftTrigger, curPad.bLeftTrigger);
+    CheckTrigger(index, "RightTrigger", prevPad.bRightTrigger, curPad.bRightTrigger);
 
-        // Ajuster la sensibilité du stick droit en fonction des triggers (tenus)
-        AdjustRightStickSensitivity(curPad.bLeftTrigger, curPad.bRightTrigger);
+    // Ajuster la sensibilité du stick droit en fonction des triggers (tenus)
+    AdjustRightStickSensitivity(curPad.bLeftTrigger, curPad.bRightTrigger);
 
-        // Thumbsticks (report when moved beyond a small delta or process left stick activity)
-        CheckThumb(index, "LeftThumb", prevPad.sThumbLX, prevPad.sThumbLY, curPad.sThumbLX, curPad.sThumbLY);
-        CheckThumb(index, "RightThumb", prevPad.sThumbRX, prevPad.sThumbRY, curPad.sThumbRX, curPad.sThumbRY);
+    // Thumbsticks (report when moved beyond a small delta or process left stick activity)
+    CheckThumb(index, "LeftThumb", prevPad.sThumbLX, prevPad.sThumbLY, curPad.sThumbLX, curPad.sThumbLY);
+    CheckThumb(index, "RightThumb", prevPad.sThumbRX, prevPad.sThumbRY, curPad.sThumbRX, curPad.sThumbRY);
     }
 
     static void CheckTrigger(uint index, string name, byte prev, byte cur)
@@ -222,7 +285,7 @@ class Program
                 // Simuler la touche C quand la fenêtre au premier plan est "Warcraft III"
                 if (IsForegroundWindowNamed("Warcraft III"))
                 {
-                    SimulateKeyC();
+                    SimulateKey(0x43);
                     Console.WriteLine($"{Timestamp()} Controller {index} LeftThumb centered - simulated 'C' key");
                 }
             }
@@ -266,12 +329,11 @@ class Program
         mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
     }
 
-    static void SimulateKeyC()
+    static void SimulateKey(byte keyCode)
     {
-        const byte VK_C = 0x43; // 'C'
         const uint KEYEVENTF_KEYUP = 0x0002;
-        keybd_event(VK_C, 0, 0, UIntPtr.Zero);
-        keybd_event(VK_C, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+        keybd_event(keyCode, 0, 0, UIntPtr.Zero);
+        keybd_event(keyCode, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
     }
 
     static void MoveMouseAccordingToLeftStick(short stickX, short stickY, int distance)
