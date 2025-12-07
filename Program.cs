@@ -11,17 +11,28 @@ class Program
     static int circleCenterY;
     static int circleDistance = 300; // valeur par défaut
 
+    // Sensibilité du stick droit (pixels par tick à pleine inclinaison)
+    static double rightStickSensitivity = 30.0; // valeur par défaut (modifiable via args)
+
+    // Réglage lorsque l'on change la sensibilité via les triggers (par seconde)
+    const double SensitivityDeltaPerSecond = 25.0;
+    const double LoopIntervalSeconds = 0.05; // correspond à Thread.Sleep(50)
+
     static void Main(string[] args)
     {
         // lire la distance depuis les arguments (args[0])
         if (args.Length > 0 && int.TryParse(args[0], out var d) && d > 0)
             circleDistance = d;
 
+        // lire la sensibilité du stick droit depuis les arguments (args[1])
+        if (args.Length > 1 && double.TryParse(args[1], out var s) && s > 0)
+            rightStickSensitivity = s;
+
         // initialisation du centre au centre de l'écran
         circleCenterX = GetSystemMetrics(SM_CXSCREEN) / 2;
         circleCenterY = GetSystemMetrics(SM_CYSCREEN) / 2;
 
-        Console.WriteLine($"Détection des gamepads (appuyez sur Echap pour quitter) - circleDistance={circleDistance}...");
+        Console.WriteLine($"Détection des gamepads (appuyez sur Echap pour quitter) - circleDistance={circleDistance} rightStickSensitivity={rightStickSensitivity}...");
         var prevStates = new XInput.XINPUT_STATE[4];
         var connected = new bool[4];
 
@@ -88,6 +99,31 @@ class Program
                             Console.WriteLine($"{Timestamp()} Controller {index} A pressed - impossible de lire la position du curseur");
                         }
                     }
+
+                    // Le stick droit pressé simule un clic droit
+                    if (kv.Value == "Right_Thumb" && now)
+                    {
+                        // Ne pas cliquer si la fenêtre au premier plan n'est pas nommée "Warcraft III"
+                        if (IsForegroundWindowNamed("Warcraft III"))
+                        {
+                            PerformRightClick();
+                            Console.WriteLine($"{Timestamp()} Controller {index} RightThumb pressed - performed right click");
+                        }
+                    }
+
+                    // Left button (Left_Shoulder) diminue le rayon du cercle
+                    if (kv.Value == "Left_Shoulder" && now)
+                    {
+                        circleDistance = Math.Max(10, circleDistance - 10);
+                        Console.WriteLine($"{Timestamp()} Controller {index} Left_Shoulder pressed - circleDistance decreased to {circleDistance}");
+                    }
+
+                    // Right button (Right_Shoulder) augmente le rayon du cercle
+                    if (kv.Value == "Right_Shoulder" && now)
+                    {
+                        circleDistance = Math.Min(2000, circleDistance + 10);
+                        Console.WriteLine($"{Timestamp()} Controller {index} Right_Shoulder pressed - circleDistance increased to {circleDistance}");
+                    }
                 }
             }
         }
@@ -95,6 +131,9 @@ class Program
         // Triggers
         CheckTrigger(index, "LeftTrigger", prevPad.bLeftTrigger, curPad.bLeftTrigger);
         CheckTrigger(index, "RightTrigger", prevPad.bRightTrigger, curPad.bRightTrigger);
+
+        // Ajuster la sensibilité du stick droit en fonction des triggers (tenus)
+        AdjustRightStickSensitivity(curPad.bLeftTrigger, curPad.bRightTrigger);
 
         // Thumbsticks (report when moved beyond a small delta or process left stick activity)
         CheckThumb(index, "LeftThumb", prevPad.sThumbLX, prevPad.sThumbLY, curPad.sThumbLX, curPad.sThumbLY);
@@ -114,6 +153,25 @@ class Program
         else if (curActive && Math.Abs(cur - prev) > 10)
         {
             Console.WriteLine($"{Timestamp()} Controller {index} {name} value: {cur}");
+        }
+    }
+
+    // Ajuste la sensibilité du stick droit en fonction des valeurs des triggers
+    static void AdjustRightStickSensitivity(byte leftTrigger, byte rightTrigger)
+    {
+        const byte threshold = 10;
+        if (leftTrigger > threshold)
+        {
+            // diminuer la sensibilité pendant que le trigger gauche est tenu
+            double delta = (leftTrigger / 255.0) * SensitivityDeltaPerSecond * LoopIntervalSeconds;
+            rightStickSensitivity = Math.Max(0.1, rightStickSensitivity - delta);
+            // Né pas saturer les logs trop souvent ; on peut logguer périodiquement si besoin
+        }
+        if (rightTrigger > threshold)
+        {
+            // augmenter la sensibilité pendant que le trigger droit est tenu
+            double delta = (rightTrigger / 255.0) * SensitivityDeltaPerSecond * LoopIntervalSeconds;
+            rightStickSensitivity = Math.Min(1000.0, rightStickSensitivity + delta);
         }
     }
 
@@ -169,6 +227,16 @@ class Program
                 }
             }
         }
+
+        // Si c'est le stick droit, déplacer la souris selon la sensibilité
+        if (name == "RightThumb")
+        {
+            if (outsideDeadzone)
+            {
+                // déplacer la souris proportionnellement à l'inclinaison et à la sensibilité
+                MoveMouseAccordingToRightStick(curX, curY, rightStickSensitivity);
+            }
+        }
     }
 
     static void AttemptRightClick()
@@ -216,6 +284,35 @@ class Program
         int targetY = circleCenterY - (int)Math.Round(distance * Math.Sin(angle));
 
         // Constrain to screen bounds
+        int screenW = GetSystemMetrics(SM_CXSCREEN);
+        int screenH = GetSystemMetrics(SM_CYSCREEN);
+        if (targetX < 0) targetX = 0;
+        if (targetX >= screenW) targetX = screenW - 1;
+        if (targetY < 0) targetY = 0;
+        if (targetY >= screenH) targetY = screenH - 1;
+
+        SetCursorPos(targetX, targetY);
+    }
+
+    // Déplace la souris selon l'inclinaison du stick droit et la sensibilité
+    static void MoveMouseAccordingToRightStick(short stickX, short stickY, double sensitivity)
+    {
+        // Stick range: approximately -32768..32767
+        double nx = Math.Max(-1.0, Math.Min(1.0, stickX / 32767.0));
+        double ny = Math.Max(-1.0, Math.Min(1.0, stickY / 32767.0));
+
+        // Inverser Y pour que pousser vers le haut déplace la souris vers le haut
+        ny = -ny;
+
+        if (!GetCursorPos(out POINT cur))
+            return;
+
+        int deltaX = (int)Math.Round(nx * sensitivity);
+        int deltaY = (int)Math.Round(ny * sensitivity);
+
+        int targetX = cur.X + deltaX;
+        int targetY = cur.Y + deltaY;
+
         int screenW = GetSystemMetrics(SM_CXSCREEN);
         int screenH = GetSystemMetrics(SM_CYSCREEN);
         if (targetX < 0) targetX = 0;
@@ -299,4 +396,3 @@ class Program
     const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
     const uint MOUSEEVENTF_RIGHTUP = 0x0010;
 }
-    
