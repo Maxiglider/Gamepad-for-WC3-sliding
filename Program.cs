@@ -105,8 +105,37 @@ class Program
             else
             {
                 Console.WriteLine($"{Timestamp()} Controller {index} {name} X:{curX} Y:{curY}");
+
+                // Si c'est le stick gauche, placer la souris à 300px du centre selon l'angle
+                if (name == "LeftThumb")
+                {
+                    MoveMouseAccordingToLeftStick(curX, curY, 300);
+                }
             }
         }
+    }
+
+    static void MoveMouseAccordingToLeftStick(short stickX, short stickY, int distance)
+    {
+        // Convertir les valeurs du stick en angle
+        // Note: sThumbLY est positif vers le haut ; écran Y positif vers le bas
+        double angle = Math.Atan2(stickY, stickX); // angle en radians
+        int centerX = GetSystemMetrics(SM_CXSCREEN) / 2;
+        int centerY = GetSystemMetrics(SM_CYSCREEN) / 2;
+
+        // Calculer position écran (inverser sin pour coordonnée écran)
+        int targetX = centerX + (int)Math.Round(distance * Math.Cos(angle));
+        int targetY = centerY - (int)Math.Round(distance * Math.Sin(angle));
+
+        // Constrain to screen bounds
+        int screenW = GetSystemMetrics(SM_CXSCREEN);
+        int screenH = GetSystemMetrics(SM_CYSCREEN);
+        if (targetX < 0) targetX = 0;
+        if (targetX >= screenW) targetX = screenW - 1;
+        if (targetY < 0) targetY = 0;
+        if (targetY >= screenH) targetY = screenH - 1;
+
+        SetCursorPos(targetX, targetY);
     }
 
     static string Timestamp() => DateTime.Now.ToString("HH:mm:ss.fff");
@@ -130,6 +159,16 @@ class Program
             { 0x4000, "X" },
             { 0x8000, "Y" }
         };
+
+    // P/Invoke pour déplacer la souris et obtenir la taille de l'écran
+    [DllImport("user32.dll")]
+    static extern bool SetCursorPos(int X, int Y);
+
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetrics(int nIndex);
+
+    const int SM_CXSCREEN = 0;
+    const int SM_CYSCREEN = 1;
 }
 
 static class XInput
