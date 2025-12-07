@@ -10,6 +10,8 @@ public class LocalSettings
     public int CircleCenterX { get; set; } = 0;
     public int CircleCenterY { get; set; } = 0;
 
+    public string HeroStopKey = "S";
+
     static readonly string SettingsFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "War3Gamepad", "settings.json");

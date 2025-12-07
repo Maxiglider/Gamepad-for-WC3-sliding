@@ -5,8 +5,10 @@ using ConsoleApp1;
 
 class Program
 {
-    static LocalSettings localSettings;
+    static string version = "1.0";
     
+    static LocalSettings localSettings;
+
     static int circleCenterX;
     static int circleCenterY;
     static int circleDistance = 200; // valeur par défaut
@@ -20,26 +22,39 @@ class Program
 
     // Constante pour le masque DPad
     const ushort DPAD_MASK = 0x000F;
-    
+
+    // Stop key triggered at when left stick reaches the deadzone
+    static byte heroStopVk = 0x53; // 'S' par défaut
+    static char heroStopKeyChar = 'S';
+
     static void Main(string[] args)
     {
-
         // initialisation du centre au centre de l'écran
         circleCenterX = GetSystemMetrics(SM_CXSCREEN) / 2;
         circleCenterY = GetSystemMetrics(SM_CYSCREEN) / 2;
-        
+
         // load local settings
         localSettings = LocalSettings.Load(circleDistance, rightStickSensitivity, circleCenterX, circleCenterY);
         circleDistance = localSettings.CircleDistance;
         rightStickSensitivity = localSettings.RightStickSensitivity;
         circleCenterX = localSettings.CircleCenterX;
         circleCenterY = localSettings.CircleCenterY;
-        
+        // tenter de lire HeroStopKey depuis localSettings si la propriété existe
+        var prop = localSettings.GetType().GetProperty("HeroStopKey");
+        if (prop != null)
+        {
+            var val = prop.GetValue(localSettings) as string;
+            if (!string.IsNullOrEmpty(val) && TrySetHeroStopKeyFromString(val))
+            {
+                Console.WriteLine($"{Timestamp()} Loaded HeroStopKey from localSettings: {heroStopKeyChar}");
+            }
+        }
+
         // Appliquer les arguments nommés (s'ils existent)
         ApplyNamedArgs(args);
 
         Console.WriteLine(
-            $"Détection des gamepads (appuyez sur Echap pour quitter) - circleDistance={circleDistance} rightStickSensitivity={rightStickSensitivity}...");
+            $"Détection des gamepads v{version} (appuyez sur Echap pour quitter) - circleDistance={circleDistance} rightStickSensitivity={rightStickSensitivity}...");
         var prevStates = new XInput.XINPUT_STATE[4];
         var connected = new bool[4];
 
@@ -263,7 +278,7 @@ class Program
             // diminuer la sensibilité pendant que le trigger gauche est tenu
             double delta = (leftTrigger / 255.0) * SensitivityDeltaPerSecond * LoopIntervalSeconds;
             rightStickSensitivity = Math.Max(0.1, rightStickSensitivity - delta);
-            
+
             localSettings.RightStickSensitivity = rightStickSensitivity;
             localSettings.Save();
         }
@@ -273,7 +288,7 @@ class Program
             // augmenter la sensibilité pendant que le trigger droit est tenu
             double delta = (rightTrigger / 255.0) * SensitivityDeltaPerSecond * LoopIntervalSeconds;
             rightStickSensitivity = Math.Min(1000.0, rightStickSensitivity + delta);
-            
+
             localSettings.RightStickSensitivity = rightStickSensitivity;
             localSettings.Save();
         }
@@ -323,11 +338,11 @@ class Program
                 rightClickActive = false;
                 rightClickStopwatch.Reset();
 
-                // Simuler la touche C quand la fenêtre au premier plan est "Warcraft III"
+                // Simuler la touche de stop quand la fenêtre au premier plan est "Warcraft III"
                 if (IsForegroundWindowNamed("Warcraft III"))
                 {
-                    SimulateKey(0x43);
-                    Console.WriteLine($"{Timestamp()} Controller {index} LeftThumb centered - simulated 'C' key");
+                    SimulateKey(heroStopVk);
+                    Console.WriteLine($"{Timestamp()} Controller {index} LeftThumb centered - simulated '{heroStopKeyChar}' key");
                 }
             }
         }
@@ -540,101 +555,165 @@ class Program
             }
         }
     }
-    
+
     static void ApplyNamedArgs(string[] args)
-{
-    if (args == null || args.Length == 0) return;
-
-    bool changed = false;
-
-    foreach (var raw in args)
     {
-        if (string.IsNullOrWhiteSpace(raw)) continue;
-        if (!raw.StartsWith("--")) continue;
+        if (args == null || args.Length == 0) return;
 
-        var pair = raw.Substring(2).Split(new[] { '=' }, 2);
-        var key = pair[0].Trim().ToLowerInvariant();
-        var value = pair.Length > 1 ? pair[1].Trim() : null;
-        if (string.IsNullOrEmpty(value)) continue;
+        bool changed = false;
 
-        switch (key)
+        foreach (var raw in args)
         {
-            case "rightsticksensitivity":
-                if (double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var rs))
-                {
-                    rightStickSensitivity = rs;
-                    localSettings.RightStickSensitivity = rs;
-                    changed = true;
-                    Console.WriteLine($"{Timestamp()} Arg applied: rightStickSensitivity={rs}");
-                }
-                else
-                {
-                    Console.WriteLine($"{Timestamp()} Ignored invalid value for --rightStickSensitivity: {value}");
-                }
-                break;
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            if (!raw.StartsWith("--")) continue;
 
-            case "circledistance":
-                if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var cd) && cd > 0)
-                {
-                    circleDistance = cd;
-                    localSettings.CircleDistance = cd;
-                    changed = true;
-                    Console.WriteLine($"{Timestamp()} Arg applied: circleDistance={cd}");
-                }
-                else
-                {
-                    Console.WriteLine($"{Timestamp()} Ignored invalid value for --circleDistance: {value}");
-                }
-                break;
+            var pair = raw.Substring(2).Split(new[] { '=' }, 2);
+            var key = pair[0].Trim().ToLowerInvariant();
+            var value = pair.Length > 1 ? pair[1].Trim() : null;
+            if (string.IsNullOrEmpty(value)) continue;
 
-            case "circlecenterx":
-                if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var cx))
-                {
-                    circleCenterX = cx;
-                    localSettings.CircleCenterX = cx;
-                    changed = true;
-                    Console.WriteLine($"{Timestamp()} Arg applied: circleCenterX={cx}");
-                }
-                else
-                {
-                    Console.WriteLine($"{Timestamp()} Ignored invalid value for --circleCenterX: {value}");
-                }
-                break;
+            switch (key)
+            {
+                case "rightsticksensitivity":
+                    if (double.TryParse(value, System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out var rs))
+                    {
+                        rightStickSensitivity = rs;
+                        localSettings.RightStickSensitivity = rs;
+                        changed = true;
+                        Console.WriteLine($"{Timestamp()} Arg applied: rightStickSensitivity={rs}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"{Timestamp()} Ignored invalid value for --rightStickSensitivity: {value}");
+                    }
 
-            case "circlecentery":
-                if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var cy))
-                {
-                    circleCenterY = cy;
-                    localSettings.CircleCenterY = cy;
-                    changed = true;
-                    Console.WriteLine($"{Timestamp()} Arg applied: circleCenterY={cy}");
-                }
-                else
-                {
-                    Console.WriteLine($"{Timestamp()} Ignored invalid value for --circleCenterY: {value}");
-                }
-                break;
+                    break;
 
-            default:
-                // Option non reconnue : ignorer
-                Console.WriteLine($"{Timestamp()} Unknown arg: --{key}");
-                break;
+                case "circledistance":
+                    if (int.TryParse(value, System.Globalization.NumberStyles.Integer,
+                            System.Globalization.CultureInfo.InvariantCulture, out var cd) && cd > 0)
+                    {
+                        circleDistance = cd;
+                        localSettings.CircleDistance = cd;
+                        changed = true;
+                        Console.WriteLine($"{Timestamp()} Arg applied: circleDistance={cd}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"{Timestamp()} Ignored invalid value for --circleDistance: {value}");
+                    }
+
+                    break;
+
+                case "circlecenterx":
+                    if (int.TryParse(value, System.Globalization.NumberStyles.Integer,
+                            System.Globalization.CultureInfo.InvariantCulture, out var cx))
+                    {
+                        circleCenterX = cx;
+                        localSettings.CircleCenterX = cx;
+                        changed = true;
+                        Console.WriteLine($"{Timestamp()} Arg applied: circleCenterX={cx}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"{Timestamp()} Ignored invalid value for --circleCenterX: {value}");
+                    }
+
+                    break;
+
+                case "circlecentery":
+                    if (int.TryParse(value, System.Globalization.NumberStyles.Integer,
+                            System.Globalization.CultureInfo.InvariantCulture, out var cy))
+                    {
+                        circleCenterY = cy;
+                        localSettings.CircleCenterY = cy;
+                        changed = true;
+                        Console.WriteLine($"{Timestamp()} Arg applied: circleCenterY={cy}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"{Timestamp()} Ignored invalid value for --circleCenterY: {value}");
+                    }
+
+                    break;
+
+                case "herostopkey":
+                    if (TrySetHeroStopKeyFromString(value))
+                    {
+                        // tenter de sauvegarder dans localSettings via réflexion si possible
+                        if (localSettings != null)
+                        {
+                            var prop = localSettings.GetType().GetProperty("HeroStopKey");
+                            if (prop != null && prop.CanWrite)
+                            {
+                                try
+                                {
+                                    prop.SetValue(localSettings, heroStopKeyChar.ToString());
+                                    changed = true;
+                                    Console.WriteLine($"{Timestamp()} Arg applied: herostopkey={heroStopKeyChar}");
+                                }
+                                catch (Exception ex)
+                                {
+                                    Console.WriteLine(
+                                        $"{Timestamp()} Failed setting localSettings.HeroStopKey: {ex.Message}");
+                                }
+                            }
+                            else
+                            {
+                                // si pas de propriété, on considère quand même l'arg appliqué en mémoire
+                                changed = true;
+                                Console.WriteLine(
+                                    $"{Timestamp()} Arg applied (in-memory): herostopkey={heroStopKeyChar}");
+                            }
+                        }
+                        else
+                        {
+                            changed = true;
+                            Console.WriteLine($"{Timestamp()} Arg applied (in-memory): herostopkey={heroStopKeyChar}");
+                        }
+                    }
+                    else
+                    {
+                        Console.WriteLine($"{Timestamp()} Ignored invalid value for --herostopkey: {value}");
+                    }
+
+                    break;
+
+                default:
+                    // Option non reconnue : ignorer
+                    Console.WriteLine($"{Timestamp()} Unknown arg: --{key}");
+                    break;
+            }
+        }
+
+        if (changed)
+        {
+            try
+            {
+                localSettings.Save();
+                Console.WriteLine($"{Timestamp()} localSettings saved after applying args.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"{Timestamp()} Failed saving localSettings: {ex.Message}");
+            }
         }
     }
 
-    if (changed)
+    static bool TrySetHeroStopKeyFromString(string value)
     {
-        try
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        char c = char.ToUpperInvariant(value.Trim()[0]);
+        if (char.IsLetterOrDigit(c))
         {
-            localSettings.Save();
-            Console.WriteLine($"{Timestamp()} localSettings saved after applying args.");
+            heroStopKeyChar = c;
+            heroStopVk = (byte)c; // VK for letters/digits = ASCII
+            return true;
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"{Timestamp()} Failed saving localSettings: {ex.Message}");
-        }
+
+        return false;
     }
-}
 
     static string Timestamp() => DateTime.Now.ToString("HH:mm:ss.fff");
 
