@@ -10,7 +10,7 @@ public class LocalSettings
     public int CircleCenterX { get; set; } = 0;
     public int CircleCenterY { get; set; } = 0;
 
-    public string HeroStopKey = "S";
+    public string HeroStopKey { get; set; } = "S";
 
     static readonly string SettingsFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
