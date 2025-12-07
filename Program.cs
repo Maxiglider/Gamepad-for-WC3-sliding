@@ -1,7 +1,7 @@
-﻿using System;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Threading;
+using System.Text;
+using ConsoleApp1;
 
 class Program
 {
@@ -121,8 +121,8 @@ class Program
             if (outsideDeadzone)
             {
                 // mettre la souris selon l'angle quel que soit le mouvement (exigence)
-                MoveMouseAccordingToLeftStick(curX, curY, 300);
-                // tenter un clic droit toutes les 0.1s
+                MoveMouseAccordingToLeftStick(curX, curY, 150);
+                // tenter un clic droit toutes les 0.1s (seulement si la fenêtre au premier plan est "Warcraft III")
                 AttemptRightClick();
                 rightClickActive = true;
             }
@@ -137,6 +137,10 @@ class Program
 
     static void AttemptRightClick()
     {
+        // Ne pas cliquer si la fenêtre au premier plan n'est pas nommée "Warcraft III"
+        if (!IsForegroundWindowNamed("Warcraft III"))
+            return;
+
         if (!rightClickStopwatch.IsRunning)
         {
             PerformRightClick();
@@ -181,6 +185,16 @@ class Program
         SetCursorPos(targetX, targetY);
     }
 
+    static bool IsForegroundWindowNamed(string name)
+    {
+        IntPtr h = GetForegroundWindow();
+        if (h == IntPtr.Zero) return false;
+        int len = GetWindowTextLength(h);
+        var sb = new StringBuilder(len + 1);
+        GetWindowText(h, sb, sb.Capacity);
+        return sb.ToString().Equals(name, StringComparison.Ordinal);
+    }
+
     static string Timestamp() => DateTime.Now.ToString("HH:mm:ss.fff");
 
     // Button map (ushort -> name)
@@ -214,69 +228,19 @@ class Program
     [DllImport("user32.dll", SetLastError = true)]
     static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
 
+    // P/Invoke pour obtenir la fenêtre au premier plan et son titre
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowTextLength(IntPtr hWnd);
+
     const int SM_CXSCREEN = 0;
     const int SM_CYSCREEN = 1;
 
     const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
     const uint MOUSEEVENTF_RIGHTUP = 0x0010;
-}
-
-static class XInput
-{
-    [StructLayout(LayoutKind.Sequential)]
-    public struct XINPUT_GAMEPAD
-    {
-        public ushort wButtons;
-        public byte bLeftTrigger;
-        public byte bRightTrigger;
-        public short sThumbLX;
-        public short sThumbLY;
-        public short sThumbRX;
-        public short sThumbRY;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct XINPUT_STATE
-    {
-        public uint dwPacketNumber;
-        public XINPUT_GAMEPAD Gamepad;
-    }
-
-    // Try the most common XInput DLL. On older systems you may need xinput1_3.dll or xinput9_1_0.dll.
-    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState")]
-    private static extern int XInputGetState_14(uint dwUserIndex, out XINPUT_STATE pState);
-
-    public static int XInputGetState(uint userIndex, out XINPUT_STATE state)
-    {
-        try
-        {
-            return XInputGetState_14(userIndex, out state);
-        }
-        catch (DllNotFoundException)
-        {
-            // Fallbacks
-            try
-            {
-                return XInputGetState_1_3(userIndex, out state);
-            }
-            catch
-            {
-                try
-                {
-                    return XInputGetState_9_1_0(userIndex, out state);
-                }
-                catch
-                {
-                    state = default;
-                    return -1;
-                }
-            }
-        }
-    }
-
-    [DllImport("xinput1_3.dll", EntryPoint = "XInputGetState", CallingConvention = CallingConvention.StdCall)]
-    private static extern int XInputGetState_1_3(uint dwUserIndex, out XINPUT_STATE pState);
-
-    [DllImport("xinput9_1_0.dll", EntryPoint = "XInputGetState", CallingConvention = CallingConvention.StdCall)]
-    private static extern int XInputGetState_9_1_0(uint dwUserIndex, out XINPUT_STATE pState);
 }
