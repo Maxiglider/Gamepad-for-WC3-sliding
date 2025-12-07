@@ -160,6 +160,13 @@ class Program
                 // stick revenu dans la deadzone : arrêter les clics répétés
                 rightClickActive = false;
                 rightClickStopwatch.Reset();
+
+                // Simuler la touche C quand la fenêtre au premier plan est "Warcraft III"
+                if (IsForegroundWindowNamed("Warcraft III"))
+                {
+                    SimulateKeyC();
+                    Console.WriteLine($"{Timestamp()} Controller {index} LeftThumb centered - simulated 'C' key");
+                }
             }
         }
     }
@@ -189,6 +196,14 @@ class Program
         // Down + Up pour simuler un clic droit
         mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, UIntPtr.Zero);
         mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    static void SimulateKeyC()
+    {
+        const byte VK_C = 0x43; // 'C'
+        const uint KEYEVENTF_KEYUP = 0x0002;
+        keybd_event(VK_C, 0, 0, UIntPtr.Zero);
+        keybd_event(VK_C, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
     }
 
     static void MoveMouseAccordingToLeftStick(short stickX, short stickY, int distance)
@@ -268,6 +283,9 @@ class Program
     [DllImport("user32.dll")]
     static extern bool GetCursorPos(out POINT lpPoint);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
     [StructLayout(LayoutKind.Sequential)]
     struct POINT
     {
@@ -281,3 +299,4 @@ class Program
     const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
     const uint MOUSEEVENTF_RIGHTUP = 0x0010;
 }
+    
