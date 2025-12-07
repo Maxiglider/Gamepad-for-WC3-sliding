@@ -5,8 +5,15 @@ using ConsoleApp1;
 
 class Program
 {
+    static int circleCenterX;
+    static int circleCenterY;
+
     static void Main()
     {
+        // initialisation du centre au centre de l'écran
+        circleCenterX = GetSystemMetrics(SM_CXSCREEN) / 2;
+        circleCenterY = GetSystemMetrics(SM_CYSCREEN) / 2;
+
         Console.WriteLine("Détection des gamepads (appuyez sur Echap pour quitter)...");
         var prevStates = new XInput.XINPUT_STATE[4];
         var connected = new bool[4];
@@ -59,6 +66,21 @@ class Program
                     bool now = (curPad.wButtons & kv.Key) != 0;
                     Console.WriteLine(
                         $"{Timestamp()} Controller {index} Button {(now ? "Pressed " : "Released")} {kv.Value}");
+
+                    // Si bouton A pressé -> définir le centre du cercle à la position actuelle du curseur
+                    if (kv.Value == "A" && now)
+                    {
+                        if (GetCursorPos(out POINT p))
+                        {
+                            circleCenterX = p.X;
+                            circleCenterY = p.Y;
+                            Console.WriteLine($"{Timestamp()} Controller {index} A pressed - circle center set to X:{circleCenterX} Y:{circleCenterY}");
+                        }
+                        else
+                        {
+                            Console.WriteLine($"{Timestamp()} Controller {index} A pressed - impossible de lire la position du curseur");
+                        }
+                    }
                 }
             }
         }
@@ -121,7 +143,7 @@ class Program
             if (outsideDeadzone)
             {
                 // mettre la souris selon l'angle quel que soit le mouvement (exigence)
-                MoveMouseAccordingToLeftStick(curX, curY, 150);
+                MoveMouseAccordingToLeftStick(curX, curY, 250);
                 // tenter un clic droit toutes les 0.1s (seulement si la fenêtre au premier plan est "Warcraft III")
                 AttemptRightClick();
                 rightClickActive = true;
@@ -165,14 +187,11 @@ class Program
     static void MoveMouseAccordingToLeftStick(short stickX, short stickY, int distance)
     {
         // Convertir les valeurs du stick en angle
-        // Note: sThumbLY est positif vers le haut ; écran Y positif vers le bas
         double angle = Math.Atan2(stickY, stickX); // angle en radians
-        int centerX = GetSystemMetrics(SM_CXSCREEN) / 2;
-        int centerY = GetSystemMetrics(SM_CYSCREEN) / 2;
 
-        // Calculer position écran (inverser sin pour coordonnée écran)
-        int targetX = centerX + (int)Math.Round(distance * Math.Cos(angle));
-        int targetY = centerY - (int)Math.Round(distance * Math.Sin(angle));
+        // Utiliser le centre configuré par le bouton A (ou le centre d'écran par défaut)
+        int targetX = circleCenterX + (int)Math.Round(distance * Math.Cos(angle));
+        int targetY = circleCenterY - (int)Math.Round(distance * Math.Sin(angle));
 
         // Constrain to screen bounds
         int screenW = GetSystemMetrics(SM_CXSCREEN);
@@ -237,6 +256,17 @@ class Program
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int GetWindowTextLength(IntPtr hWnd);
+
+    // P/Invoke pour lire la position du curseur
+    [DllImport("user32.dll")]
+    static extern bool GetCursorPos(out POINT lpPoint);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT
+    {
+        public int X;
+        public int Y;
+    }
 
     const int SM_CXSCREEN = 0;
     const int SM_CYSCREEN = 1;
