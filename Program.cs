@@ -1,15 +1,15 @@
-﻿using System;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading;
 using ConsoleApp1;
 
 class Program
 {
+    static LocalSettings localSettings;
+    
     static int circleCenterX;
     static int circleCenterY;
-    static int circleDistance = 300; // valeur par défaut
+    static int circleDistance = 200; // valeur par défaut
 
     // Sensibilité du stick droit (pixels par tick à pleine inclinaison)
     static double rightStickSensitivity = 30.0; // valeur par défaut (modifiable via args)
@@ -20,20 +20,40 @@ class Program
 
     // Constante pour le masque DPad
     const ushort DPAD_MASK = 0x000F;
-
+    
     static void Main(string[] args)
     {
-        // lire la distance depuis les arguments (args[0])
-        if (args.Length > 0 && int.TryParse(args[0], out var d) && d > 0)
-            circleDistance = d;
-
-        // lire la sensibilité du stick droit depuis les arguments (args[1])
-        if (args.Length > 1 && double.TryParse(args[1], out var s) && s > 0)
-            rightStickSensitivity = s;
 
         // initialisation du centre au centre de l'écran
         circleCenterX = GetSystemMetrics(SM_CXSCREEN) / 2;
         circleCenterY = GetSystemMetrics(SM_CYSCREEN) / 2;
+        
+        // load local settings
+        localSettings = LocalSettings.Load(circleDistance, rightStickSensitivity, circleCenterX, circleCenterY);
+        circleDistance = localSettings.CircleDistance;
+        rightStickSensitivity = localSettings.RightStickSensitivity;
+        circleCenterX = localSettings.CircleCenterX;
+        circleCenterY = localSettings.CircleCenterY;
+        
+        // lire la distance depuis les arguments (args[0])
+        if (args.Length > 0 && int.TryParse(args[0], out var d) && d > 0)
+        {
+            circleDistance = d;
+            localSettings.CircleDistance = d;
+        }
+
+        // lire la sensibilité du stick droit depuis les arguments (args[1])
+        if (args.Length > 1 && double.TryParse(args[1], out var s) && s > 0)
+        {
+            rightStickSensitivity = s;
+            localSettings.RightStickSensitivity = s;
+        }
+        
+        // Mémoriser les settings actuels si changés par les args
+        if (args.Length > 0)
+        {
+            localSettings.Save();
+        }
 
         Console.WriteLine(
             $"Détection des gamepads (appuyez sur Echap pour quitter) - circleDistance={circleDistance} rightStickSensitivity={rightStickSensitivity}...");
@@ -137,6 +157,9 @@ class Program
                         circleDistance = Math.Max(10, circleDistance - 10);
                         Console.WriteLine(
                             $"{Timestamp()} Controller {index} Left_Shoulder pressed - circleDistance decreased to {circleDistance}");
+
+                        localSettings.CircleDistance = circleDistance;
+                        localSettings.Save();
                     }
 
                     // Right button (Right_Shoulder) augmente le rayon du cercle
@@ -145,6 +168,9 @@ class Program
                         circleDistance = Math.Min(2000, circleDistance + 10);
                         Console.WriteLine(
                             $"{Timestamp()} Controller {index} Right_Shoulder pressed - circleDistance increased to {circleDistance}");
+
+                        localSettings.CircleDistance = circleDistance;
+                        localSettings.Save();
                     }
 
                     // Start -> simuler la touche 'S' du clavier (si appuyé)
@@ -166,6 +192,10 @@ class Program
                             circleCenterY = p.Y;
                             Console.WriteLine(
                                 $"{Timestamp()} Controller {index} A pressed - circle center set to X:{circleCenterX} Y:{circleCenterY}");
+
+                            localSettings.CircleCenterX = circleCenterX;
+                            localSettings.CircleCenterY = circleCenterY;
+                            localSettings.Save();
                         }
                         else
                         {
@@ -250,7 +280,9 @@ class Program
             // diminuer la sensibilité pendant que le trigger gauche est tenu
             double delta = (leftTrigger / 255.0) * SensitivityDeltaPerSecond * LoopIntervalSeconds;
             rightStickSensitivity = Math.Max(0.1, rightStickSensitivity - delta);
-            // Né pas saturer les logs trop souvent ; on peut logguer périodiquement si besoin
+            
+            localSettings.RightStickSensitivity = rightStickSensitivity;
+            localSettings.Save();
         }
 
         if (rightTrigger > threshold)
@@ -258,6 +290,9 @@ class Program
             // augmenter la sensibilité pendant que le trigger droit est tenu
             double delta = (rightTrigger / 255.0) * SensitivityDeltaPerSecond * LoopIntervalSeconds;
             rightStickSensitivity = Math.Min(1000.0, rightStickSensitivity + delta);
+            
+            localSettings.RightStickSensitivity = rightStickSensitivity;
+            localSettings.Save();
         }
     }
 
