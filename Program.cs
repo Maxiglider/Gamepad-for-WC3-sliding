@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -66,7 +67,7 @@ class Program
         CheckTrigger(index, "LeftTrigger", prevPad.bLeftTrigger, curPad.bLeftTrigger);
         CheckTrigger(index, "RightTrigger", prevPad.bRightTrigger, curPad.bRightTrigger);
 
-        // Thumbsticks (report when moved beyond a small delta)
+        // Thumbsticks (report when moved beyond a small delta or process left stick activity)
         CheckThumb(index, "LeftThumb", prevPad.sThumbLX, prevPad.sThumbLY, curPad.sThumbLX, curPad.sThumbLY);
         CheckThumb(index, "RightThumb", prevPad.sThumbRX, prevPad.sThumbRY, curPad.sThumbRX, curPad.sThumbRY);
     }
@@ -87,6 +88,10 @@ class Program
         }
     }
 
+    static readonly TimeSpan RightClickInterval = TimeSpan.FromMilliseconds(100);
+    static readonly Stopwatch rightClickStopwatch = new Stopwatch();
+    static bool rightClickActive = false;
+
     static void CheckThumb(uint index, string name, short prevX, short prevY, short curX, short curY)
     {
         const int deadzone = 7849;
@@ -94,10 +99,12 @@ class Program
         int dy = Math.Abs(curY - prevY);
 
         bool moved = dx > 400 || dy > 400;
+        bool outsideDeadzone = Math.Abs(curX) >= deadzone || Math.Abs(curY) >= deadzone;
+
         if (moved)
         {
             // Ignore tiny values inside deadzone
-            if (Math.Abs(curX) < deadzone && Math.Abs(curY) < deadzone)
+            if (!outsideDeadzone)
             {
                 if (Math.Abs(prevX) >= deadzone || Math.Abs(prevY) >= deadzone)
                     Console.WriteLine($"{Timestamp()} Controller {index} {name} centered");
@@ -105,14 +112,50 @@ class Program
             else
             {
                 Console.WriteLine($"{Timestamp()} Controller {index} {name} X:{curX} Y:{curY}");
-
-                // Si c'est le stick gauche, placer la souris à 300px du centre selon l'angle
-                if (name == "LeftThumb")
-                {
-                    MoveMouseAccordingToLeftStick(curX, curY, 300);
-                }
             }
         }
+
+        // Si c'est le stick gauche, placer la souris et gérer les clics tant que hors deadzone
+        if (name == "LeftThumb")
+        {
+            if (outsideDeadzone)
+            {
+                // mettre la souris selon l'angle quel que soit le mouvement (exigence)
+                MoveMouseAccordingToLeftStick(curX, curY, 300);
+                // tenter un clic droit toutes les 0.1s
+                AttemptRightClick();
+                rightClickActive = true;
+            }
+            else if (rightClickActive)
+            {
+                // stick revenu dans la deadzone : arrêter les clics répétés
+                rightClickActive = false;
+                rightClickStopwatch.Reset();
+            }
+        }
+    }
+
+    static void AttemptRightClick()
+    {
+        if (!rightClickStopwatch.IsRunning)
+        {
+            PerformRightClick();
+            rightClickStopwatch.Restart();
+            return;
+        }
+
+        if (rightClickStopwatch.Elapsed >= RightClickInterval)
+        {
+            PerformRightClick();
+            rightClickStopwatch.Restart();
+        }
+    }
+
+    static void PerformRightClick()
+    {
+        // Down + Up pour simuler un clic droit
+        mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
     }
 
     static void MoveMouseAccordingToLeftStick(short stickX, short stickY, int distance)
@@ -167,8 +210,15 @@ class Program
     [DllImport("user32.dll")]
     static extern int GetSystemMetrics(int nIndex);
 
+    // P/Invoke pour simuler clic souris
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
+
     const int SM_CXSCREEN = 0;
     const int SM_CYSCREEN = 1;
+
+    const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
+    const uint MOUSEEVENTF_RIGHTUP = 0x0010;
 }
 
 static class XInput
