@@ -1,20 +1,27 @@
-﻿using System.Diagnostics;
+﻿using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using ConsoleApp1;
 
 class Program
 {
     static int circleCenterX;
     static int circleCenterY;
+    static int circleDistance = 300; // valeur par défaut
 
-    static void Main()
+    static void Main(string[] args)
     {
+        // lire la distance depuis les arguments (args[0])
+        if (args.Length > 0 && int.TryParse(args[0], out var d) && d > 0)
+            circleDistance = d;
+
         // initialisation du centre au centre de l'écran
         circleCenterX = GetSystemMetrics(SM_CXSCREEN) / 2;
         circleCenterY = GetSystemMetrics(SM_CYSCREEN) / 2;
 
-        Console.WriteLine("Détection des gamepads (appuyez sur Echap pour quitter)...");
+        Console.WriteLine($"Détection des gamepads (appuyez sur Echap pour quitter) - circleDistance={circleDistance}...");
         var prevStates = new XInput.XINPUT_STATE[4];
         var connected = new bool[4];
 
@@ -142,8 +149,8 @@ class Program
         {
             if (outsideDeadzone)
             {
-                // mettre la souris selon l'angle quel que soit le mouvement (exigence)
-                MoveMouseAccordingToLeftStick(curX, curY, 250);
+                // utiliser la distance configurée
+                MoveMouseAccordingToLeftStick(curX, curY, circleDistance);
                 // tenter un clic droit toutes les 0.1s (seulement si la fenêtre au premier plan est "Warcraft III")
                 AttemptRightClick();
                 rightClickActive = true;
