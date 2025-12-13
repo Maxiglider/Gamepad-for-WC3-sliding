@@ -5,6 +5,11 @@ Bacically it maps your gamepad controls to the mouse and keyboard.
 
 For the first version, only an XBOX controller has been tested.
 
+## Requirements
+
+You need to have .NET 10.0 runtime installed on your computer.
+You can download it from here : https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-10.0.1-windows-x64-installer
+
 ## Preparation
 
 1) After executing GamepadForWc3Sliding.exe, and your gamepad connected, you will first have to enable lock camera mode in your slide game.
